@@ -86,7 +86,7 @@
   }
   function fmtMonthLong(ym) {
     const [y, m] = ym.split('-').map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
   }
   function fmtMonthShort(ym) {
     const [y, m] = ym.split('-').map(Number);
@@ -386,7 +386,7 @@
     </button>`;
   }
 
-  // ---- Buttery Smooth Pointer-Based Drag & Drop (Touch + Mouse!) ----
+  // ---- Touch-and-Hold Drag (Android/iOS) + Instant Drag (PC Mouse) ----
   let dragState = null;
   function canDrop(srcKind, tgtKind) {
     if (srcKind === 'income' && tgtKind === 'account') return true;
@@ -395,62 +395,113 @@
     return false;
   }
 
+  function startDraggingNode(s, clientX, clientY) {
+    if (s.dragging) return;
+    s.dragging = true;
+    s.el.classList.remove('hold-arming');
+    s.el.classList.add('dragging-source');
+    document.body.classList.add('is-dragging');
+    if (navigator.vibrate) try { navigator.vibrate(25); } catch {}
+
+    const node = getNode(s.id);
+    const ghost = document.getElementById('dragGhost');
+    ghost.style.background = node.kind === 'expense' ? '#3a3a3f' : node.color;
+    ghost.innerHTML = svgIcon(node.icon);
+    ghost.style.left = `${clientX}px`;
+    ghost.style.top = `${clientY}px`;
+    ghost.hidden = false;
+
+    document.querySelectorAll('.node-item').forEach(n => {
+      if (n.dataset.id !== s.id && canDrop(s.kind, n.dataset.kind)) n.classList.add('drop-valid');
+    });
+  }
+
   function bindNodePointer(el) {
+    el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const id = el.dataset.id;
       const kind = el.dataset.kind;
-      dragState = { el, id, kind, startX: e.clientX, startY: e.clientY, dragging: false, pointerId: e.pointerId, targetEl: null };
-      el.setPointerCapture?.(e.pointerId);
+      const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
+      const s = {
+        el, id, kind, isTouch,
+        startX: e.clientX, startY: e.clientY,
+        lastX: e.clientX, lastY: e.clientY,
+        dragging: false, canceled: false,
+        pointerId: e.pointerId, targetEl: null, holdTimer: null,
+      };
+      dragState = s;
+
+      if (isTouch) {
+        // Hold for ~450ms to pick up circle; moving earlier scrolls the page cleanly!
+        el.classList.add('hold-arming');
+        s.holdTimer = setTimeout(() => {
+          if (dragState === s && !s.canceled) {
+            el.setPointerCapture?.(s.pointerId);
+            startDraggingNode(s, s.lastX, s.lastY);
+          }
+        }, 450);
+      } else {
+        el.setPointerCapture?.(e.pointerId);
+      }
 
       const onMove = ev => {
-        if (!dragState || ev.pointerId !== dragState.pointerId) return;
-        const dx = ev.clientX - dragState.startX;
-        const dy = ev.clientY - dragState.startY;
-        if (!dragState.dragging && Math.hypot(dx, dy) > 8) {
-          dragState.dragging = true;
-          const node = getNode(id);
-          const ghost = document.getElementById('dragGhost');
-          ghost.style.background = node.kind === 'expense' ? '#3a3a3f' : node.color;
-          ghost.innerHTML = svgIcon(node.icon);
-          ghost.hidden = false;
-          el.classList.add('dragging-source');
-          document.querySelectorAll('.node-item').forEach(n => {
-            if (n.dataset.id !== id && canDrop(kind, n.dataset.kind)) n.classList.add('drop-valid');
-          });
+        if (!dragState || dragState !== s || ev.pointerId !== s.pointerId) return;
+        s.lastX = ev.clientX;
+        s.lastY = ev.clientY;
+        const dist = Math.hypot(ev.clientX - s.startX, ev.clientY - s.startY);
+
+        if (s.isTouch && !s.dragging) {
+          // User scrolled before hold finished → cancel drag so page scrolls smoothly
+          if (dist > 10) {
+            s.canceled = true;
+            clearTimeout(s.holdTimer);
+            el.classList.remove('hold-arming');
+          }
+          return;
         }
-        if (dragState.dragging) {
+
+        if (!s.isTouch && !s.dragging && dist > 6) {
+          startDraggingNode(s, ev.clientX, ev.clientY);
+        }
+
+        if (s.dragging) {
+          ev.preventDefault();
           const ghost = document.getElementById('dragGhost');
           ghost.style.left = `${ev.clientX}px`;
           ghost.style.top = `${ev.clientY}px`;
-          const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList?.contains('node-item') && x.dataset.id !== id && canDrop(kind, x.dataset.kind));
-          if (dragState.targetEl && dragState.targetEl !== hit) dragState.targetEl.classList.remove('drop-hover');
+          const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find(
+            x => x.classList?.contains('node-item') && x.dataset.id !== id && canDrop(kind, x.dataset.kind)
+          );
+          if (s.targetEl && s.targetEl !== hit) s.targetEl.classList.remove('drop-hover');
           if (hit) hit.classList.add('drop-hover');
-          dragState.targetEl = hit || null;
+          s.targetEl = hit || null;
         }
       };
 
-      const onUp = ev => {
-        if (!dragState || ev.pointerId !== dragState.pointerId) return;
-        el.removeEventListener('pointermove', onMove);
-        el.removeEventListener('pointerup', onUp);
-        el.removeEventListener('pointercancel', onUp);
+      const onEnd = ev => {
+        if (!dragState || dragState !== s) return;
+        clearTimeout(s.holdTimer);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
 
-        const s = dragState;
         dragState = null;
+        el.classList.remove('hold-arming');
+        document.body.classList.remove('is-dragging');
         document.getElementById('dragGhost').hidden = true;
         document.querySelectorAll('.node-item').forEach(n => n.classList.remove('dragging-source', 'drop-valid', 'drop-hover'));
 
         if (s.dragging && s.targetEl) {
           openCreateTx(s.id, s.targetEl.dataset.id);
-        } else if (!s.dragging) {
+        } else if (!s.dragging && !s.canceled && ev.type === 'pointerup') {
           openDetail(s.kind, s.id);
         }
       };
 
-      el.addEventListener('pointermove', onMove);
-      el.addEventListener('pointerup', onUp);
-      el.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
     });
   }
 
