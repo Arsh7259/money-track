@@ -7,7 +7,7 @@
  */
 window.MONEY_TRACK_CONFIG = {
   // Paste your Google OAuth Web Client ID, e.g. "1234567890-abc.apps.googleusercontent.com"
-  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_ID: '823581459282-es9d9c1b6s9hrmqme7mp48hamcefvpbd.apps.googleusercontent.com',
 
   // SHA-256 hash of the ONLY Google account allowed to unlock this app.
   // Nobody else can sign in or view your data (even with the link).
