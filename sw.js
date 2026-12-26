@@ -1,10 +1,10 @@
-const CACHE_NAME = 'money-track-v6';
+const CACHE_NAME = 'money-track-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './config.js',
-  './app.js',
+  './styles.css?v=7',
+  './config.js?v=7',
+  './app.js?v=7',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
@@ -14,7 +14,9 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(SHELL_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -26,6 +28,8 @@ self.addEventListener('activate', event => {
   );
 });
 
+// Network-first so every phone & PC always sees the newest deployed version immediately.
+// Falls back to cache only when offline.
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -38,15 +42,14 @@ self.addEventListener('fetch', event => {
     return;
   }
   event.respondWith(
-    caches.match(req).then(cached => {
-      const fresh = fetch(req).then(res => {
+    fetch(req, { cache: 'no-store' })
+      .then(res => {
         if (res && res.ok && url.origin === self.location.origin) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then(c => c.put(req, copy));
         }
         return res;
-      }).catch(() => cached);
-      return fresh || cached;
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });
