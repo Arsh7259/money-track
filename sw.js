@@ -1,4 +1,4 @@
-const CACHE_NAME = 'money-track-apple-v2';
+const CACHE_NAME = 'money-track-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -29,23 +29,24 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-  // Never cache Google Auth or Google Drive API calls
-  if (url.hostname.includes('googleapis.com') || url.hostname.includes('accounts.google.com') || url.hostname.includes('googleusercontent.com')) {
+  if (
+    url.hostname.includes('googleapis.com') ||
+    url.hostname.includes('accounts.google.com') ||
+    url.hostname.includes('googleusercontent.com')
+  ) {
     return;
   }
-
   event.respondWith(
     caches.match(req).then(cached => {
-      const networkFetch = fetch(req).then(res => {
+      const fresh = fetch(req).then(res => {
         if (res && res.ok && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then(c => c.put(req, copy));
         }
         return res;
       }).catch(() => cached);
-      return cached || networkFetch;
+      return fresh || cached;
     })
   );
 });
