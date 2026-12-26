@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f2f2f7" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Money Track" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Money Track</title>
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Google Identity Services (loaded async so offline app shell still boots smoothly) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- ================================================================
+       PRIVATE GOOGLE ACCOUNT LOCK SCREEN
+       ================================================================ -->
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <img src="./icons/icon-192.png" alt="Money Track" class="auth-icon" />
+      <h1 class="auth-title">Money Track</h1>
+      <p class="auth-subtitle">Private personal ledger locked to your Google account and synced through Google Drive.</p>
+
+      <!-- Error / Access Denied banner -->
+      <div class="auth-alert" id="authAlert" hidden></div>
+
+      <!-- Signed-out / Ready to sign in -->
+      <div id="authSignInBox" hidden>
+        <button class="btn-google" id="btnGoogleSignIn">
+          <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+        <p class="auth-meta">Only the owner’s verified Google account can unlock and sync this ledger.</p>
+        <button class="auth-link-btn" id="btnEditClientId">Change Google Client ID</button>
+      </div>
+
+      <!-- First-time Google OAuth Client ID Setup -->
+      <div id="authSetupBox" hidden>
+        <div class="setup-pill">One-time Google Cloud link (2 min · Free)</div>
+        <form id="setupClientForm" class="setup-form">
+          <label>
+            <span>Google OAuth Web Client ID</span>
+            <input type="text" id="setupClientIdInput" placeholder="123456-abc.apps.googleusercontent.com" required autocomplete="off" />
+          </label>
+          <div class="origin-box">
+            <span class="origin-label">Add this Authorized JavaScript Origin in Google Cloud:</span>
+            <div class="origin-copy-row">
+              <code id="originValue"></code>
+              <button type="button" class="btn-chip" id="btnCopyOrigin">Copy</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Link Google Account</button>
+        </form>
+        <p class="auth-hint">All your real salary, food, asset &amp; Kametti records stay privately inside your Google Drive <strong>Savings</strong> folder — never exposed on GitHub.</p>
+      </div>
+
+      <div class="auth-footer">
+        <button class="auth-link-btn" id="btnInstallFromAuth" hidden>Install App on This Device</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       AUTHENTICATED APPLE-STYLE APP SHELL
+       ================================================================ -->
+  <div class="app-shell" id="appShell" hidden>
+    <!-- macOS Translucent Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="" class="brand-icon" />
+        <div class="brand-text">
+          <div class="brand-name">Money Track</div>
+          <div class="brand-sub" id="syncBadgeSidebar">Google Drive</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary sidebar-cta" id="btnOpenAddSidebar">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New Entry</span>
+      </button>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Summary</span>
+        </button>
+        <button class="nav-item" data-view="activity">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h7M7 17h4"/></svg>
+          <span>Activity</span>
+        </button>
+        <button class="nav-item" data-view="plan">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+          <span>Plan</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn-install-sidebar" id="btnInstallSidebar" hidden>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+          <span>Install App</span>
+        </button>
+
+        <div class="user-pill" id="userPill">
+          <img id="userAvatar" class="user-avatar" alt="" />
+          <div class="user-meta">
+            <div class="user-name" id="userName">Owner</div>
+            <div class="user-email" id="userEmail">Connected</div>
+          </div>
+        </div>
+
+        <div class="sidebar-util-row">
+          <button class="util-btn" id="themeToggle" title="Appearance">
+            <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            <span id="themeLabel">Dark</span>
+          </button>
+          <button class="util-btn" id="btnSyncNow" title="Sync with Google Drive">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span>Sync</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Scroll Area -->
+    <main class="main">
+      <!-- Sticky Frosted Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="pageTitle">Summary</h1>
+          <div class="sync-status" id="syncStatusPill">
+            <span class="sync-dot"></span>
+            <span id="syncStatusText">Synced</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <select id="globalMonthFilter" class="select-pill" aria-label="Select month">
+            <option value="ALL">All Time</option>
+          </select>
+          <button class="icon-btn mobile-only" id="btnSyncMobile" aria-label="Sync Drive">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          </button>
+          <button class="icon-btn mobile-only" id="themeToggleMobile" aria-label="Toggle theme">
+            <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          </button>
+          <button class="btn btn-primary desktop-only" id="btnOpenAddTop">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Log</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW: SUMMARY -->
+      <section class="view active" id="view-overview">
+        <!-- Apple Card Style Hero + 2x2 Summary Tiles -->
+        <div class="hero-grid">
+          <div class="wallet-card">
+            <div class="wallet-sheen"></div>
+            <div class="wallet-top">
+              <span class="wallet-eyebrow">Total Saved + Assets</span>
+              <span class="wallet-pill" id="kpiSaveRate">0% kept</span>
+            </div>
+            <div class="wallet-balance tabular" id="kpiNetWorth">₹0</div>
+            <div class="wallet-divider"></div>
+            <div class="wallet-stats-row">
+              <div>
+                <div class="ws-lbl">Cash Left</div>
+                <div class="ws-val tabular" id="walletCash">₹0</div>
+              </div>
+              <div>
+                <div class="ws-lbl">Kametti</div>
+                <div class="ws-val tabular" id="walletKametti">₹0</div>
+              </div>
+              <div>
+                <div class="ws-lbl">Assets</div>
+                <div class="ws-val tabular" id="walletAssets">₹0</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mini-kpi-grid">
+            <div class="surface-card stat-tile">
+              <div class="stat-icon" style="background:var(--green-bg);color:var(--green)">↓</div>
+              <div class="stat-lbl">Income</div>
+              <div class="stat-val tabular" id="kpiIncome">₹0</div>
+            </div>
+            <div class="surface-card stat-tile">
+              <div class="stat-icon" style="background:var(--red-bg);color:var(--red)">↑</div>
+              <div class="stat-lbl">Expenses</div>
+              <div class="stat-val tabular" id="kpiExpenses">₹0</div>
+            </div>
+            <div class="surface-card stat-tile">
+              <div class="stat-icon" style="background:var(--orange-bg);color:var(--orange)">🍽</div>
+              <div class="stat-lbl">Food Spent</div>
+              <div class="stat-val tabular text-orange" id="kpiFood">₹0</div>
+              <div class="stat-sub" id="kpiFoodCount">0 entries</div>
+            </div>
+            <div class="surface-card stat-tile">
+              <div class="stat-icon" style="background:var(--blue-bg);color:var(--blue)">🪙</div>
+              <div class="stat-lbl">Assets</div>
+              <div class="stat-val tabular text-blue" id="kpiAssets">₹0</div>
+              <div class="stat-sub">Gold &amp; holdings</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Log Strip (Apple Pill Scroller) -->
+        <div class="quick-scroller" id="quickChips">
+          <button class="q-chip" data-preset="food"><span class="q-dot" style="background:var(--orange)"></span>Food</button>
+          <button class="q-chip" data-preset="salary"><span class="q-dot" style="background:var(--green)"></span>Salary</button>
+          <button class="q-chip" data-preset="discord"><span class="q-dot" style="background:var(--indigo)"></span>Discord Income</button>
+          <button class="q-chip" data-preset="home"><span class="q-dot" style="background:var(--red)"></span>Send Home</button>
+          <button class="q-chip" data-preset="college"><span class="q-dot" style="background:var(--orange)"></span>College Fee</button>
+          <button class="q-chip" data-preset="kametti"><span class="q-dot" style="background:var(--purple)"></span>Kametti</button>
+          <button class="q-chip" data-preset="gold"><span class="q-dot" style="background:var(--blue)"></span>Gold / Asset</button>
+        </div>
+
+        <!-- Instant Entry Bar -->
+        <div class="surface-card fast-card">
+          <div class="fast-head">
+            <span class="fast-title">Quick Log</span>
+            <span class="clock-pill tabular" id="liveClock">--:--</span>
+          </div>
+          <form id="fastEntryForm" class="fast-form">
+            <input type="text" id="fastItem" placeholder="Spent on or received (e.g. Coffee, Lunch, Salary)" required />
+            <div class="amt-wrap">
+              <span>₹</span>
+              <input type="number" id="fastAmount" placeholder="0" min="1" step="any" required />
+            </div>
+            <select id="fastType" aria-label="Type">
+              <option value="Expense">Expense</option>
+              <option value="Income">Income</option>
+              <option value="Asset">Asset</option>
+              <option value="Savings / Kametti">Kametti</option>
+            </select>
+            <select id="fastCategory" aria-label="Category"></select>
+            <button type="submit" class="btn btn-primary">Add</button>
+          </form>
+        </div>
+
+        <!-- Analytics Row -->
+        <div class="two-col">
+          <div class="surface-card">
+            <div class="card-head">
+              <div>
+                <h3>Spending Breakdown</h3>
+                <p class="card-sub">Outflows by category</p>
+              </div>
+              <span class="card-right-stat tabular" id="totalOutflowStat">₹0</span>
+            </div>
+            <div class="donut-layout">
+              <div class="donut-wrap" id="donutChart"></div>
+              <div class="legend-list" id="categoryLegend"></div>
+            </div>
+          </div>
+
+          <div class="surface-card">
+            <div class="card-head">
+              <div>
+                <h3>Cashflow</h3>
+                <p class="card-sub">Income vs expenses vs kept</p>
+              </div>
+              <div class="chart-key">
+                <span><i style="background:var(--green)"></i>In</span>
+                <span><i style="background:var(--red)"></i>Out</span>
+                <span><i style="background:var(--blue)"></i>Kept</span>
+              </div>
+            </div>
+            <div class="bar-chart-wrap" id="monthlyBarChart"></div>
+          </div>
+        </div>
+
+        <!-- Pools + Recent -->
+        <div class="two-col two-col-wide-right">
+          <div class="surface-card">
+            <h3 class="section-h3">Discord Server Pool</h3>
+            <div class="inset-list" id="discordPool"></div>
+
+            <h3 class="section-h3" style="margin-top:20px;">14-Month Target</h3>
+            <p class="card-sub" style="margin-bottom:8px;">Nov 2026 – Dec 2027 (before future Food/misc)</p>
+            <div class="inset-list" id="forecastSummary"></div>
+          </div>
+
+          <div class="surface-card">
+            <div class="card-head">
+              <div>
+                <h3>Latest Activity</h3>
+                <p class="card-sub">Exact date &amp; time recorded</p>
+              </div>
+              <button class="text-btn" data-goto="activity">See All</button>
+            </div>
+            <div class="tx-list" id="recentTxList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: ACTIVITY -->
+      <section class="view" id="view-activity">
+        <div class="surface-card filter-card">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <input type="search" id="searchInput" placeholder="Search items, categories, notes…" />
+          </div>
+          <div class="filter-pills" id="activityFilters">
+            <button class="pill active" data-filter="ALL">All</button>
+            <button class="pill" data-filter="Income">Income</button>
+            <button class="pill" data-filter="Expense">Expenses</button>
+            <button class="pill" data-filter="Food">Food</button>
+            <button class="pill" data-filter="Asset">Assets</button>
+            <button class="pill" data-filter="Savings / Kametti">Kametti</button>
+            <button class="pill" data-filter="DISCORD">Discord</button>
+          </div>
+          <div class="activity-summary" id="activitySummary"></div>
+        </div>
+
+        <div id="activityTimeline" class="timeline-groups"></div>
+      </section>
+
+      <!-- VIEW: MONTHLY PLAN -->
+      <section class="view" id="view-plan">
+        <div class="surface-card">
+          <div class="card-head">
+            <div>
+              <h3>Monthly Plan</h3>
+              <p class="card-sub">Nov 2026 – Dec 2027 · Logged actuals vs baseline</p>
+            </div>
+            <span class="card-right-stat text-green tabular" id="planTotalsBadge"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>Status</th>
+                  <th class="num">Income</th>
+                  <th class="num">Food</th>
+                  <th class="num">Other</th>
+                  <th class="num">Assets</th>
+                  <th class="num">Kametti</th>
+                  <th class="num">Cash Left</th>
+                  <th class="num">Saved+Assets</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyPlanBody"></tbody>
+              <tfoot id="monthlyPlanFoot"></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section class="view" id="view-settings">
+        <div class="two-col">
+          <div class="surface-card">
+            <h3 class="section-h3">Monthly Baseline</h3>
+            <p class="card-sub" style="margin-bottom:14px;">Updates Quick Log chips &amp; 14-month target</p>
+            <form id="settingsForm" class="ios-form">
+              <div class="ios-group">
+                <label class="ios-row">
+                  <span>In-Hand Salary (₹)</span>
+                  <input type="number" id="cfgSalary" min="0" required />
+                </label>
+                <label class="ios-row">
+                  <span>Send Home (₹)</span>
+                  <input type="number" id="cfgHome" min="0" required />
+                </label>
+                <label class="ios-row">
+                  <span>College Fee (₹)</span>
+                  <input type="number" id="cfgCollege" min="0" required />
+                </label>
+                <label class="ios-row">
+                  <span>Kametti (₹)</span>
+                  <input type="number" id="cfgKametti" min="0" required />
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Save Baseline</button>
+            </form>
+          </div>
+
+          <div class="surface-card">
+            <h3 class="section-h3">Account &amp; Sync</h3>
+            <p class="card-sub" style="margin-bottom:14px;">Locked to your Google account · Synced to Drive <strong>Savings</strong> folder</p>
+
+            <div class="ios-group" style="margin-bottom:14px;">
+              <div class="ios-row">
+                <span>Signed in as</span>
+                <strong id="settingsAccountEmail" class="text-muted-sm">—</strong>
+              </div>
+              <div class="ios-row">
+                <span>Drive file</span>
+                <span class="text-muted-sm" id="settingsDriveFile">money-track-ledger.json</span>
+              </div>
+              <div class="ios-row">
+                <span>Last sync</span>
+                <span class="text-muted-sm" id="settingsLastSync">—</span>
+              </div>
+            </div>
+
+            <div class="btn-grid">
+              <button class="btn btn-secondary" id="btnForcePull">Pull from Drive</button>
+              <button class="btn btn-secondary" id="btnForcePush">Push to Drive</button>
+              <button class="btn btn-secondary" id="btnExportCsv">Export CSV</button>
+              <button class="btn btn-secondary" id="btnExportJson">Backup JSON</button>
+              <label class="btn btn-secondary file-btn">
+                <span>Import JSON</span>
+                <input type="file" id="importJsonInput" accept="application/json" hidden />
+              </label>
+              <button class="btn btn-secondary" id="btnInstallSettings">Install App</button>
+            </div>
+
+            <button class="btn btn-danger-soft btn-block" id="btnSignOut" style="margin-top:14px;">Sign Out of Google</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- iOS Floating Frosted Tab Bar (Mobile) -->
+    <nav class="mobile-tabbar">
+      <button class="tab-btn active" data-view="overview">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Summary</span>
+      </button>
+      <button class="tab-btn" data-view="activity">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h7M7 17h4"/></svg>
+        <span>Activity</span>
+      </button>
+      <button class="tab-add" id="btnOpenAddMobile" aria-label="New Entry">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="tab-btn" data-view="plan">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+        <span>Plan</span>
+      </button>
+      <button class="tab-btn" data-view="settings">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Apple Sheet: Add / Edit Transaction -->
+  <div class="sheet-backdrop" id="txModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <button type="button" class="text-btn muted" id="btnCancelModal">Cancel</button>
+        <h2 id="modalTitle">New Entry</h2>
+        <button type="submit" form="txForm" class="text-btn bold" id="btnSaveModal">Save</button>
+      </div>
+
+      <form id="txForm">
+        <input type="hidden" id="txId" />
+
+        <div class="segmented" id="typeSegmented">
+          <button type="button" class="seg active" data-type="Expense">Expense</button>
+          <button type="button" class="seg" data-type="Income">Income</button>
+          <button type="button" class="seg" data-type="Asset">Asset</button>
+          <button type="button" class="seg" data-type="Savings / Kametti">Kametti</button>
+        </div>
+
+        <div class="hero-amount">
+          <span>₹</span>
+          <input type="number" id="txAmount" placeholder="0" min="1" step="any" inputmode="decimal" required />
+        </div>
+
+        <div class="ios-group">
+          <label class="ios-row">
+            <span>Item</span>
+            <input type="text" id="txItem" placeholder="Momos, Salary, Gold…" required />
+          </label>
+          <label class="ios-row">
+            <span>Category</span>
+            <select id="txCategory"></select>
+          </label>
+          <label class="ios-row">
+            <span>Source</span>
+            <select id="txSource">
+              <option value="In-Hand Salary">In-Hand Salary</option>
+              <option value="Discord Server">Discord Server</option>
+              <option value="UPI / Bank">UPI / Bank</option>
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+            </select>
+          </label>
+          <label class="ios-row">
+            <span>Date</span>
+            <input type="date" id="txDate" required />
+          </label>
+          <div class="ios-row">
+            <span>Time <button type="button" class="mini-now" id="btnSetNow">Now</button></span>
+            <input type="time" id="txTime" required />
+          </div>
+          <label class="ios-row">
+            <span>Note</span>
+            <input type="text" id="txNote" placeholder="Optional detail" />
+          </label>
+        </div>
+
+        <button type="button" class="btn btn-danger-soft btn-block" id="btnDeleteModal" hidden style="margin-top:14px;">Delete Entry</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- iOS Install Guide Sheet (for Safari / non-prompt browsers) -->
+  <div class="sheet-backdrop" id="installModal" hidden>
+    <div class="sheet sheet-compact" role="dialog" aria-modal="true">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <span></span>
+        <h2>Install Money Track</h2>
+        <button type="button" class="text-btn bold" id="btnCloseInstall">Done</button>
+      </div>
+      <div class="install-steps">
+        <div class="install-step"><strong>iPhone / iPad (Safari):</strong> Tap the <em>Share</em> icon → <strong>Add to Home Screen</strong>.</div>
+        <div class="install-step"><strong>Android (Chrome):</strong> Tap ⋮ Menu → <strong>Install app</strong> / <strong>Add to Home screen</strong>.</div>
+        <div class="install-step"><strong>PC / Mac (Chrome or Edge):</strong> Click the ⊕ install icon in the right side of the address bar.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Pill Toast -->
+  <div class="toast" id="toast" hidden>
+    <span id="toastMsg">Saved</span>
+    <button id="toastUndo" hidden>Undo</button>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
