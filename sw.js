@@ -1,4 +1,4 @@
-const CACHE_NAME = 'money-track-v5';
+const CACHE_NAME = 'money-track-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
